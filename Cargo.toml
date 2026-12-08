@@ -8,3 +8,7 @@ description = "SigmaOS lightdm-settings component"
 [lib]
 name = "lightdm_settings"
 path = "src/lib.rs"
+
+[[bin]]
+name = "SigmaOS-lightdm-settings"
+path = "src/main.rs"

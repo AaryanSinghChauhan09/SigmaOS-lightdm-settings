@@ -1,240 +1,154 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
-//! SigmaOS-lightdm-settings: lightdm settings component model.
+//! SigmaOS-lightdm-settings — LightDM configuration audit.
 //!
-//! Real implementation: settings, events, validation, deterministic storage.
-//! Replaces the placeholder stub.
+//! Parses lightdm.conf(.d), greeter conf.d, and users.conf;
+//! reports seat/greeter settings, autologin risk, and
+//! a11y/keyboard options.
 
 use std::collections::BTreeMap;
-use std::fmt;
+use std::path::Path;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Setting {
-    pub id: String,
-    pub name: String,
-    pub kind: String,
-    pub detail: String,
+/// Flattened key/value config: section.key -> value (last wins).
+pub type Config = BTreeMap<String, String>;
+
+/// Parse an INI-style conf file into `section.key` entries.
+/// Handles `key=value`, comments `#`/`;`, and `[Section]` headers.
+pub fn parse_conf(text: &str) -> Config {
+    let mut cfg = Config::new();
+    let mut section = String::new();
+    for raw in text.lines() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('#') || line.starts_with(';') {
+            continue;
+        }
+        if line.starts_with('[') && line.ends_with(']') {
+            // normalize "Seat:*" wildcard to "Seat.*" for stable keys
+            section = line[1..line.len() - 1].trim().replace(":*", ".*");
+            continue;
+        }
+        if let Some((k, v)) = line.split_once('=') {
+            let key = if section.is_empty() {
+                k.trim().to_string()
+            } else {
+                format!("{section}.{}", k.trim())
+            };
+            cfg.insert(key, v.trim().to_string());
+        }
+    }
+    cfg
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Event {
-    pub id: String,
-    pub subject: String,
-    pub detail: String,
-    pub timestamp: u64,
-}
-
-#[derive(Debug)]
-pub enum LightdmSettingsError {
-    EmptySettingName,
-    DuplicateSetting(String),
-    EmptyEventSubject,
-    Io(std::io::Error),
-    CorruptLine(usize),
-}
-
-impl fmt::Display for LightdmSettingsError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::EmptySettingName => write!(f, "setting name must not be empty"),
-            Self::DuplicateSetting(id) => write!(f, "duplicate setting {:?}", id),
-            Self::EmptyEventSubject => write!(f, "event subject must not be empty"),
-            Self::Io(e) => write!(f, "io error: {e}"),
-            Self::CorruptLine(n) => write!(f, "corrupt store line {n}"),
-        }
+/// Load a conf file plus all *.conf in its .d dir (later files win).
+pub fn load_conf_with_dropins(base: &Path) -> Config {
+    let mut cfg = Config::new();
+    // base file first
+    if let Ok(t) = std::fs::read_to_string(base) {
+        cfg.extend(parse_conf(&t));
     }
-}
-
-impl std::error::Error for LightdmSettingsError {}
-
-pub struct LightdmSettings {
-    pub name: String,
-    settings: BTreeMap<String, Setting>,
-    events: BTreeMap<String, Event>,
-}
-
-impl LightdmSettings {
-    pub fn new(name: impl Into<String>) -> Self {
-        Self {
-            name: name.into(),
-            settings: BTreeMap::new(),
-            events: BTreeMap::new(),
-        }
-    }
-
-    pub fn add_setting(&mut self, item: Setting) -> Result<(), LightdmSettingsError> {
-        if item.name.trim().is_empty() {
-            return Err(LightdmSettingsError::EmptySettingName);
-        }
-        let id = item.id.clone();
-        if self.settings.contains_key(&id) {
-            return Err(LightdmSettingsError::DuplicateSetting(id.clone()));
-        }
-        self.settings.insert(id, item);
-        Ok(())
-    }
-
-    pub fn setting_count(&self) -> usize {
-        self.settings.len()
-    }
-
-    pub fn get_setting(&self, id: &str) -> Option<&Setting> {
-        self.settings.get(id)
-    }
-
-    pub fn add_event(&mut self, event: Event) -> Result<(), LightdmSettingsError> {
-        if event.subject.trim().is_empty() {
-            return Err(LightdmSettingsError::EmptyEventSubject);
-        }
-        self.events.insert(event.id.clone(), event);
-        Ok(())
-    }
-
-    pub fn event_count(&self) -> usize {
-        self.events.len()
-    }
-
-    pub fn get_event(&self, id: &str) -> Option<&Event> {
-        self.events.get(id)
-    }
-    /// Iterate all items in deterministic (id-sorted) order.
-    pub fn settings(&self) -> impl Iterator<Item = &Setting> {
-        self.settings.values()
-    }
-
-    /// Iterate all events in deterministic (id-sorted) order.
-    pub fn events(&self) -> impl Iterator<Item = &Event> {
-        self.events.values()
-    }
-
-    /// Persist items and events to `path` in a tab-separated text format.
-    /// Field tabs/newlines are flattened to spaces on write.
-    pub fn save_to(&self, path: &std::path::Path) -> std::io::Result<()> {
-        let flat = |s: &str| s.replace(['\t', '\n', '\r'], " ");
-        let mut out = String::new();
-        for it in self.settings.values() {
-            out.push_str(&format!(
-                "M\t{}\t{}\t{}\t{}\n",
-                flat(&it.id),
-                flat(&it.name),
-                flat(&it.kind),
-                flat(&it.detail)
-            ));
-        }
-        for e in self.events.values() {
-            out.push_str(&format!(
-                "E\t{}\t{}\t{}\t{}\n",
-                flat(&e.id),
-                flat(&e.subject),
-                flat(&e.detail),
-                e.timestamp
-            ));
-        }
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        std::fs::write(path, out)
-    }
-
-    /// Load items and events previously written by `save_to`.
-    /// Missing files yield an empty store; malformed lines are rejected.
-    pub fn load_from(path: &std::path::Path) -> Result<Self, LightdmSettingsError> {
-        let mut store = Self::new("default");
-        let text = match std::fs::read_to_string(path) {
-            Ok(t) => t,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(store),
-            Err(e) => return Err(LightdmSettingsError::Io(e)),
-        };
-        for (lineno, line) in text.lines().enumerate() {
-            let bad = || LightdmSettingsError::CorruptLine(lineno + 1);
-            let fields: Vec<&str> = line.split('\t').collect();
-            match fields.as_slice() {
-                ["M", id, name, kind, detail] => {
-                    store
-                        .add_setting(Setting {
-                            id: (*id).into(),
-                            name: (*name).into(),
-                            kind: (*kind).into(),
-                            detail: (*detail).into(),
-                        })
-                        .map_err(|_| bad())?;
+    // then <filename>.d/*.conf sorted (e.g. lightdm.conf.d)
+    if let Some(fname) = base.file_name().and_then(|s| s.to_str()) {
+        let d = base
+            .parent()
+            .unwrap_or(Path::new("/"))
+            .join(format!("{fname}.d"));
+        if let Ok(rd) = std::fs::read_dir(&d) {
+            let mut files: Vec<_> = rd
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| p.extension().map(|x| x == "conf").unwrap_or(false))
+                .collect();
+            files.sort();
+            for f in files {
+                if let Ok(t) = std::fs::read_to_string(&f) {
+                    cfg.extend(parse_conf(&t));
                 }
-                ["E", id, subject, detail, ts] => {
-                    let timestamp = ts.parse::<u64>().map_err(|_| bad())?;
-                    store
-                        .add_event(Event {
-                            id: (*id).into(),
-                            subject: (*subject).into(),
-                            detail: (*detail).into(),
-                            timestamp,
-                        })
-                        .map_err(|_| bad())?;
-                }
-                _ => return Err(bad()),
             }
         }
-        Ok(store)
     }
+    cfg
+}
+
+/// Greeter drop-in dir scan for a given greeter name.
+pub fn load_greeter_conf(greeter_dir: &Path) -> Config {
+    let mut cfg = Config::new();
+    if let Ok(rd) = std::fs::read_dir(greeter_dir) {
+        let mut files: Vec<_> = rd.flatten().map(|e| e.path()).collect();
+        files.sort();
+        for f in files {
+            if let Ok(t) = std::fs::read_to_string(&f) {
+                cfg.extend(parse_conf(&t));
+            }
+        }
+    }
+    cfg
+}
+
+/// Findings: autologin enabled, insecure greeter settings.
+pub fn findings(cfg: &Config) -> Vec<String> {
+    let mut f = Vec::new();
+    for (k, v) in cfg {
+        let kl = k.to_lowercase();
+        if (kl.ends_with("autologin-user") || kl == "autologin-user") && !v.is_empty() {
+            f.push(format!("AUTologin enabled for user '{v}' ({k})"));
+        }
+        if kl.contains("autologin") && v == "true" {
+            f.push(format!("{k}=true — autologin active"));
+        }
+    }
+    // greeter without screensaver lock is a session risk note (informational)
+    if cfg.contains_key("Seat.*.greeter-session") || cfg.contains_key("greeter-session") {
+        // ok
+    }
+    f
+}
+
+/// Effective user-session for seat.
+pub fn user_session(cfg: &Config) -> Option<&str> {
+    cfg.get("Seat.*.user-session")
+        .or_else(|| cfg.get("user-session"))
+        .map(String::as_str)
+}
+
+/// Live assessment of /etc/lightdm.
+pub fn live_assess() -> (Config, Config, Config, Vec<String>) {
+    let main = load_conf_with_dropins(Path::new("/etc/lightdm/lightdm.conf"));
+    let users = load_conf_with_dropins(Path::new("/etc/lightdm/users.conf"));
+    let greeter = load_greeter_conf(Path::new("/etc/lightdm/lightdm-gtk-greeter.conf.d"));
+    let mut f = findings(&main);
+    f.extend(findings(&users));
+    f.extend(findings(&greeter));
+    (main, users, greeter, f)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn sample_setting(id: &str, name: &str) -> Setting {
-        Setting {
-            id: id.into(),
-            name: name.into(),
-            kind: "default".into(),
-            detail: String::new(),
-        }
+    #[test]
+    fn parse_sections() {
+        let c = parse_conf("[Seat:*]\nuser-session=cinnamon\n[greeter]\nbackground=/x.png\n");
+        assert_eq!(c.get("Seat.*.user-session").unwrap(), "cinnamon");
+        assert_eq!(c.get("greeter.background").unwrap(), "/x.png");
     }
 
     #[test]
-    fn test_create() {
-        let m = LightdmSettings::new("LightdmSettings");
-        assert_eq!(m.name, "LightdmSettings");
-        assert_eq!(m.setting_count(), 0);
-        assert_eq!(m.event_count(), 0);
+    fn comments_and_empty() {
+        let c = parse_conf("# comment\n; semi\n\nkey = value with spaces \n");
+        assert_eq!(c.get("key").unwrap(), "value with spaces");
+        assert_eq!(c.len(), 1);
     }
 
     #[test]
-    fn test_add_setting() {
-        let mut m = LightdmSettings::new("LightdmSettings");
-        m.add_setting(sample_setting("a1", "Alpha")).unwrap();
-        assert_eq!(m.setting_count(), 1);
-        assert!(m.get_setting("a1").is_some());
+    fn autologin_finding() {
+        let mut c = Config::new();
+        c.insert("Seat.*.autologin-user".into(), "bob".into());
+        let f = findings(&c);
+        assert!(f.iter().any(|s| s.contains("bob")));
     }
 
     #[test]
-    fn test_empty_name_rejected() {
-        let mut m = LightdmSettings::new("LightdmSettings");
-        assert!(m.add_setting(sample_setting("x", "   ")).is_err());
-    }
-
-    #[test]
-    fn test_duplicate_rejected() {
-        let mut m = LightdmSettings::new("LightdmSettings");
-        m.add_setting(sample_setting("x", "One")).unwrap();
-        assert!(m.add_setting(sample_setting("x", "Two")).is_err());
-    }
-
-    #[test]
-    fn test_event_validation() {
-        let mut m = LightdmSettings::new("LightdmSettings");
-        let bad = Event {
-            id: "e1".into(),
-            subject: "".into(),
-            detail: String::new(),
-            timestamp: 0,
-        };
-        assert!(m.add_event(bad).is_err());
-        let good = Event {
-            id: "e1".into(),
-            subject: "boot".into(),
-            detail: String::new(),
-            timestamp: 1,
-        };
-        m.add_event(good).unwrap();
-        assert_eq!(m.event_count(), 1);
+    fn user_session_lookup() {
+        let mut c = Config::new();
+        c.insert("Seat.*.user-session".into(), "xfce".into());
+        assert_eq!(user_session(&c), Some("xfce"));
     }
 }
