@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! SigmaOS-lightdm-settings — LightDM configuration audit.
 //!
 //! Parses lightdm.conf(.d), greeter conf.d, and users.conf;

@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use lightdm_settings::*;
 use std::path::Path;
 
