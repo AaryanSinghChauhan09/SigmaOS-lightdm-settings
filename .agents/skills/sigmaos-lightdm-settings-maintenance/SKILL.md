@@ -1,6 +1,6 @@
 ---
 name: sigmaos-lightdm-settings-maintenance
-description: Maintain SigmaOS-lightdm-settings (system): Lightdm settings component for SigmaOS
+description: "Maintain SigmaOS-lightdm-settings (system): Lightdm settings component for SigmaOS"
 ---
 
 # SigmaOS-lightdm-settings Maintenance & Parity Skill
