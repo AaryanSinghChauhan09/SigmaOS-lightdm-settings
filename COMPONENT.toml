@@ -7,7 +7,7 @@ description = "LightDM configuration audit"
 upstream = []
 
 [contract]
-provides = ["component"]
+provides = ["SigmaOS-lightdm-settings", "sigmaos-lightdm-settings"]
 depends_on = ["SigmaOS-system"]
 
 [maturity]
