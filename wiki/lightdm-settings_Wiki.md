@@ -1,6 +1,6 @@
 # SigmaOS-lightdm-settings Component Wiki
 
-Lightdm settings component for SigmaOS
+LightDM configuration audit
 
 ## Overview
 
