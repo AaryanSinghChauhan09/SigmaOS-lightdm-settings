@@ -3,7 +3,7 @@ name = "SigmaOS-lightdm-settings"
 tier = 2
 stability = "beta"
 language = "rust"
-description = "Lightdm settings component for SigmaOS"
+description = "LightDM configuration audit"
 upstream = []
 
 [contract]
