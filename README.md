@@ -1,6 +1,6 @@
 # SigmaOS-lightdm-settings
 
-- **Description:** Lightdm settings component for SigmaOS
+- **Description:** LightDM configuration audit
 - **Language:** rust · **Maturity:** Implemented
 - **Implementation:** Rust crate — 2 source file(s), ~180 non-empty LOC
 - **Tests:** `tests/` present

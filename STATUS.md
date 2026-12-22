@@ -4,7 +4,7 @@
 
 ## 1. Current Working Status
 
-- **Description:** Lightdm settings component for SigmaOS
+- **Description:** LightDM configuration audit
 - **Working State:** **Implemented & Tested**
 - **Component Metadata:** Name `SigmaOS-lightdm-settings` · Version `0.1.0` · Kind `configurator` · Category `System Services`
 - **Declared Maturity:** `Implemented` | **Active Registry (`COMPONENTS-ACTIVE.toml`):** No
