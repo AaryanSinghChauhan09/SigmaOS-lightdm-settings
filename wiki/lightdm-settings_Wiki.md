@@ -6,7 +6,7 @@ LightDM configuration audit
 
 SigmaOS-lightdm-settings is a SigmaOS component. **Language:** rust · **Tier:** 2 · **Stability:** beta
 
-**Provides:** `component`
+**Provides:** `SigmaOS-lightdm-settings`, `sigmaos-lightdm-settings`
 
 **Depends on:** `SigmaOS-system`
 
