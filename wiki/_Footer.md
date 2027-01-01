@@ -1,0 +1,1 @@
+**SigmaOS-lightdm-settings** · [Repository](https://github.com/AaryanSinghChauhan09/SigmaOS-lightdm-settings) · [Issues](https://github.com/AaryanSinghChauhan09/SigmaOS-lightdm-settings/issues) · [SigmaOS Wiki](https://github.com/AaryanSinghChauhan09/SigmaOS/wiki)
