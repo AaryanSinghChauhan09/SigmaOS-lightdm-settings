@@ -89,7 +89,7 @@ Section: utils
 Priority: optional
 Depends: libc6
 Description: LightDM configuration audit
- LightDM configuration audit
+ SigmaOS component: LightDM configuration audit
 CTL
 
 PKG_DESC="$(sed -n 's/^Description: //p' "${STAGE}/DEBIAN/control" | head -1)"
