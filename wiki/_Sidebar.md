@@ -1,6 +1,7 @@
 ## SigmaOS-lightdm-settings
 
 - [Home](Home.md)
+- [Development-Plan](Development-Plan.md) — SigmaOS-lightdm-settings — Development Plan
 - [lightdm-settings_Wiki](lightdm-settings_Wiki.md) — SigmaOS-lightdm-settings Component Wiki
 - [Regression-matrix](Regression-matrix.md) — SigmaOS-SigmaOS-lightdm-settings — Regression Matrix
 - [SIGMAOS-LIGHTDM-SETTINGS_Wiki](SIGMAOS-LIGHTDM-SETTINGS_Wiki.md) — SigmaOS-SigmaOS-lightdm-settings Component Wiki
